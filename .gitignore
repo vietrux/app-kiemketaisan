@@ -30,6 +30,14 @@ pnpm-debug.log*
 
 # env files
 .env*.local
+.env
+
+# app data
+/data/
+/minio-data/
+*.db
+*.db-shm
+*.db-wal
 
 # typescript
 *.tsbuildinfo
