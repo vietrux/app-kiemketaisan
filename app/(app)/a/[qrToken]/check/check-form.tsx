@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,14 +8,9 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Card, CardContent } from "@/components/ui/card"
 import { toast } from "sonner"
-import { Camera, X } from "lucide-react"
-import {
-  submitInventoryCheck,
-  requestCheckImageUpload,
-  finalizeCheckImage,
-} from "../../../campaigns/actions"
+import { Plus, X, Loader2 } from "lucide-react"
+import { submitInventoryCheck } from "../../../campaigns/actions"
 
 type Condition = "good" | "damaged" | "missing" | "needs_repair"
 const CONDITIONS: { v: Condition; label: string }[] = [
@@ -24,6 +19,8 @@ const CONDITIONS: { v: Condition; label: string }[] = [
   { v: "needs_repair", label: "Cần sửa" },
   { v: "missing", label: "Mất" },
 ]
+
+const MAX_IMAGES = 5
 
 export function CheckForm({
   qrToken,
@@ -41,42 +38,40 @@ export function CheckForm({
   const [actualLocation, setActualLocation] = useState(defaultLocation)
   const [condition, setCondition] = useState<Condition>("good")
   const [notes, setNotes] = useState("")
-  const [uploading, setUploading] = useState(false)
+  const [uploadingCount, setUploadingCount] = useState(0)
   const [images, setImages] = useState<{ key: string; previewUrl: string }[]>([])
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const uploading = uploadingCount > 0
+  const canAddMore = images.length < MAX_IMAGES
 
   const handleFiles = async (files: FileList) => {
-    setUploading(true)
-    try {
-      for (const file of Array.from(files)) {
+    const remaining = MAX_IMAGES - images.length
+    const picked = Array.from(files).slice(0, remaining)
+    if (picked.length < files.length) {
+      toast.warning(`Chỉ nhận ${remaining} ảnh (tối đa ${MAX_IMAGES})`)
+    }
+    setUploadingCount((c) => c + picked.length)
+    for (const file of picked) {
+      try {
         if (!file.type.startsWith("image/")) continue
-        const presign = await requestCheckImageUpload({
-          qrToken,
-          filename: file.name,
-          contentType: file.type,
+        const fd = new FormData()
+        fd.append("qrToken", qrToken)
+        fd.append("file", file)
+        const res = await fetch("/api/upload/check-image", {
+          method: "POST",
+          body: fd,
         })
-        if (!presign.ok || !presign.data) {
-          toast.error(presign.ok ? "Lỗi" : presign.error)
-          continue
-        }
-        const put = await fetch(presign.data.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": file.type },
-          body: file,
-        })
-        if (!put.ok) {
-          toast.error(`Upload thất bại: ${file.name}`)
-          continue
-        }
-        const fin = await finalizeCheckImage(presign.data.key)
-        if (!fin.ok) {
-          toast.error(fin.error)
+        const json = await res.json()
+        if (!res.ok || !json.ok) {
+          toast.error(json.error || `Upload thất bại: ${file.name}`)
           continue
         }
         const previewUrl = URL.createObjectURL(file)
-        setImages((prev) => [...prev, { key: presign.data!.key, previewUrl }])
+        setImages((prev) => [...prev, { key: json.data.key, previewUrl }])
+      } finally {
+        setUploadingCount((c) => c - 1)
       }
-    } finally {
-      setUploading(false)
     }
   }
 
@@ -152,9 +147,11 @@ export function CheckForm({
       </div>
 
       <div className="space-y-2">
-        <Label>Hình ảnh</Label>
+        <Label>
+          Hình ảnh ({images.length}/{MAX_IMAGES})
+        </Label>
         <input
-          id="check-photo"
+          ref={inputRef}
           type="file"
           accept="image/*"
           capture="environment"
@@ -166,43 +163,50 @@ export function CheckForm({
             e.target.value = ""
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full h-12"
-          disabled={uploading}
-          onClick={() => document.getElementById("check-photo")?.click()}
-        >
-          <Camera className="h-5 w-5 mr-2" />
-          {uploading ? "Đang tải..." : "Chụp / chọn ảnh"}
-        </Button>
-        {images.length > 0 && (
-          <div className="grid grid-cols-3 gap-2 mt-2">
-            {images.map((img, i) => (
-              <div key={img.key} className="relative aspect-square">
-                <Card className="h-full overflow-hidden">
-                  <CardContent className="p-0 h-full">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={img.previewUrl}
-                      alt=""
-                      className="object-cover w-full h-full"
-                    />
-                  </CardContent>
-                </Card>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setImages((prev) => prev.filter((_, j) => j !== i))
-                  }
-                  className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1"
-                >
-                  <X className="h-3 w-3" />
-                </button>
+        <div className="grid grid-cols-3 gap-2">
+          {images.map((img, i) => (
+            <div key={img.key} className="relative aspect-square">
+              <div className="h-full w-full overflow-hidden rounded-lg border bg-muted">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={img.previewUrl}
+                  alt=""
+                  className="object-cover w-full h-full"
+                />
               </div>
-            ))}
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() =>
+                  setImages((prev) => prev.filter((_, j) => j !== i))
+                }
+                className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1"
+                aria-label="Xoá ảnh"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+          {canAddMore && (
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={uploading}
+              className="aspect-square rounded-lg border-2 border-dashed border-muted-foreground/30 hover:border-primary/60 hover:bg-accent/40 focus:outline-none focus:ring-2 focus:ring-ring transition flex flex-col items-center justify-center gap-1 text-muted-foreground"
+              aria-label="Thêm ảnh"
+            >
+              {uploading ? (
+                <Loader2 className="h-6 w-6 animate-spin" />
+              ) : (
+                <>
+                  <div className="rounded-full bg-muted p-2">
+                    <Plus className="h-5 w-5" />
+                  </div>
+                  <span className="text-[11px] font-medium">Thêm ảnh</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       <Button

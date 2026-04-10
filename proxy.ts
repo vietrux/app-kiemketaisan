@@ -26,15 +26,14 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Gate admin-only routes
+  // Gate admin-only routes. Note: /assets/new and /assets/:id/edit are
+  // allowed for kiểm kê viên (mod) too; per-row ownership is enforced
+  // inside the server actions.
   const adminOnly = [
-    "/assets/new",
     "/users",
     "/campaigns/new",
   ]
-  const isAdminOnly =
-    adminOnly.some((p) => pathname.startsWith(p)) ||
-    pathname.match(/^\/assets\/\d+\/edit/)
+  const isAdminOnly = adminOnly.some((p) => pathname.startsWith(p))
   if (isAdminOnly && session.role !== "admin") {
     const url = req.nextUrl.clone()
     url.pathname = "/dashboard"

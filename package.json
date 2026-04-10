@@ -27,6 +27,7 @@
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
+    "html5-qrcode": "^2.3.8",
     "jose": "^6.2.2",
     "lucide-react": "^1.8.0",
     "nanoid": "^5.1.7",

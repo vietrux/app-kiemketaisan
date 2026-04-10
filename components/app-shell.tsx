@@ -21,6 +21,7 @@ import type { SessionPayload } from "@/lib/auth/session"
 import { logoutAction } from "@/app/login/actions"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
+import { QrScannerFab } from "@/components/qr-scanner-fab"
 
 type NavItem = {
   href: string
@@ -164,6 +165,7 @@ export function AppShell({
         </header>
         <main className="flex-1 overflow-auto">{children}</main>
       </div>
+      <QrScannerFab />
     </div>
   )
 }

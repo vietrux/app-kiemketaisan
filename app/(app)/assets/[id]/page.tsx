@@ -9,6 +9,7 @@ import { getSession } from "@/lib/auth/session"
 import { Pencil, QrCode } from "lucide-react"
 import { AssetImages } from "./images"
 import { CheckHistory } from "./check-history"
+import { DeleteAssetButton } from "./delete-button"
 
 export default async function AssetDetailPage({
   params,
@@ -47,6 +48,10 @@ export default async function AssetDetailPage({
 
   const session = await getSession()
   const isAdmin = session?.role === "admin"
+  const isMod = session?.role === "mod"
+  const isOwner = session ? asset.createdBy === Number(session.sub) : false
+  const canEdit = isAdmin || (isMod && isOwner)
+  const canDelete = isAdmin || (isMod && isOwner)
 
   return (
     <div className="p-6 space-y-6 max-w-5xl">
@@ -67,7 +72,7 @@ export default async function AssetDetailPage({
               In QR
             </Link>
           </Button>
-          {isAdmin && (
+          {canEdit && (
             <Button asChild>
               <Link href={`/assets/${asset.id}/edit`}>
                 <Pencil className="h-4 w-4 mr-1" />
@@ -75,6 +80,7 @@ export default async function AssetDetailPage({
               </Link>
             </Button>
           )}
+          {canDelete && <DeleteAssetButton id={asset.id} name={asset.name} />}
         </div>
       </div>
 
@@ -84,10 +90,15 @@ export default async function AssetDetailPage({
             <CardTitle className="text-base">Thông tin</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <Row k="Vị trí gốc" v={asset.defaultLocation} />
-            <Row k="Ngày mua" v={asset.purchaseDate} />
+            <Row k="Người sử dụng" v={asset.userName} />
+            <Row k="Phòng ban" v={asset.department} />
+            <Row k="Vị trí" v={asset.location} />
+            <Row k="Tình trạng sử dụng" v={asset.usageStatus} />
+            <Row k="Vị trí chi tiết" v={asset.defaultLocation} />
+            <Row k="Ngày nhập" v={asset.purchaseDate} />
+            <Row k="Xuất xứ" v={asset.origin} />
             <Row
-              k="Giá gốc"
+              k="Giá cả"
               v={
                 asset.originalValue != null
                   ? asset.originalValue.toLocaleString("vi-VN") + " ₫"
@@ -117,7 +128,7 @@ export default async function AssetDetailPage({
         </Card>
       </div>
 
-      <AssetImages assetId={asset.id} initial={images} isAdmin={isAdmin} />
+      <AssetImages assetId={asset.id} initial={images} isAdmin={canEdit} />
 
       <CheckHistory checks={checks} />
     </div>

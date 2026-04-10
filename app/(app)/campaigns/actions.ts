@@ -235,72 +235,9 @@ export async function submitInventoryCheck(input: unknown): Promise<
   }
 }
 
-// Presign for check images (mod-allowed)
-import { presignPut, putBuffer, getObjectStream } from "@/lib/storage/s3"
-import { nanoid } from "nanoid"
-import sharp from "sharp"
-
-const CheckPresignSchema = z.object({
-  qrToken: z.string().min(1),
-  filename: z.string().min(1),
-  contentType: z.string().min(1),
-})
-
-export async function requestCheckImageUpload(
-  input: unknown
-): Promise<ActionResult<{ key: string; uploadUrl: string }>> {
-  try {
-    const s = await getSession()
-    if (!s) return { ok: false, error: "Chưa đăng nhập" }
-    const p = CheckPresignSchema.safeParse(input)
-    if (!p.success) return { ok: false, error: "Dữ liệu không hợp lệ" }
-    if (!p.data.contentType.startsWith("image/")) {
-      return { ok: false, error: "Chỉ hỗ trợ ảnh" }
-    }
-    const asset = await db
-      .select({ id: schema.assets.id })
-      .from(schema.assets)
-      .where(eq(schema.assets.qrToken, p.data.qrToken))
-      .limit(1)
-    if (!asset.length) return { ok: false, error: "Không tìm thấy tài sản" }
-    const ext =
-      p.data.filename.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg"
-    const key = `checks/${asset[0].id}/${Date.now()}-${nanoid(8)}.${ext}`
-    const uploadUrl = await presignPut(key, p.data.contentType, 600)
-    return { ok: true, data: { key, uploadUrl } }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Lỗi" }
-  }
-}
-
-export async function finalizeCheckImage(key: string): Promise<ActionResult> {
-  try {
-    const s = await getSession()
-    if (!s) return { ok: false, error: "Chưa đăng nhập" }
-    if (!key.startsWith("checks/")) return { ok: false, error: "Key không hợp lệ" }
-    const obj = await getObjectStream(key)
-    const body = obj.Body as ReadableStream | null
-    if (!body) return { ok: false, error: "Không tìm thấy file upload" }
-    const reader = body.getReader()
-    const chunks: Uint8Array[] = []
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) chunks.push(value)
-    }
-    const buf = Buffer.concat(chunks.map((c) => Buffer.from(c)))
-    const resized = await sharp(buf, { failOn: "none" })
-      .rotate()
-      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 80, mozjpeg: true })
-      .toBuffer()
-    await putBuffer(key, resized, "image/jpeg")
-    return { ok: true }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Lỗi xử lý ảnh" }
-  }
-}
+// Note: check image upload now goes through POST /api/upload/check-image
+// which streams the file via the server to MinIO. No presigned URLs are
+// returned to the browser (MinIO is hidden behind the app server).
 
 // Fetch assets for manual scope selector (admin only)
 export async function searchAssetsForScope(q: string): Promise<

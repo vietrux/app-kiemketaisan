@@ -28,9 +28,18 @@ export const assets = sqliteTable(
     category: text("category"),
     defaultLocation: text("default_location"),
     purchaseDate: text("purchase_date"),
+    origin: text("origin"),
     originalValue: real("original_value"),
     qrToken: text("qr_token").notNull(),
     notes: text("notes"),
+    // mẫu kiểm kê fields
+    userName: text("user_name"),
+    department: text("department"),
+    location: text("location"),
+    usageStatus: text("usage_status"),
+    // ownership + empty-slot tracking
+    createdBy: integer("created_by").references(() => users.id),
+    isEmpty: integer("is_empty").notNull().default(0),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -43,6 +52,8 @@ export const assets = sqliteTable(
     qrUnique: uniqueIndex("assets_qr_token_unique").on(t.qrToken),
     nameIdx: index("assets_name_idx").on(t.name),
     categoryIdx: index("assets_category_idx").on(t.category),
+    isEmptyIdx: index("assets_is_empty_idx").on(t.isEmpty),
+    createdByIdx: index("assets_created_by_idx").on(t.createdBy),
   })
 )
 

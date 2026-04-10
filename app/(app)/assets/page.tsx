@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { db, schema } from "@/lib/db"
-import { and, like, or, sql, desc, SQL } from "drizzle-orm"
+import { and, like, or, sql, desc, SQL, eq } from "drizzle-orm"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -14,21 +14,29 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { getSession } from "@/lib/auth/session"
 import { Plus, FileUp, QrCode, Search } from "lucide-react"
-import { AssetRowCheckbox, BulkBar, ImportCsvButton } from "./ui"
+import {
+  AssetRowCheckbox,
+  BulkBar,
+  BulkEmptySlotButton,
+  ImportCsvButton,
+  SelectAllCheckbox,
+  SelectAllEmptyButton,
+} from "./ui"
 
 const PAGE_SIZE = 25
 
 export default async function AssetsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; page?: string }>
+  searchParams: Promise<{ q?: string; category?: string; page?: string; empty?: string }>
 }) {
   const sp = await searchParams
   const q = sp.q?.trim() || ""
   const category = sp.category?.trim() || ""
+  const emptyFilter = sp.empty === "1"
   const page = Math.max(1, Number(sp.page) || 1)
   const session = await getSession()
-  const isAdmin = session?.role === "admin"
+  const isStaff = session?.role === "admin" || session?.role === "mod"
 
   const conds: SQL[] = []
   if (q) {
@@ -41,6 +49,9 @@ export default async function AssetsPage({
   }
   if (category) {
     conds.push(like(schema.assets.category, `%${category}%`))
+  }
+  if (emptyFilter) {
+    conds.push(eq(schema.assets.isEmpty, 1))
   }
   const whereClause = conds.length ? and(...conds) : undefined
 
@@ -59,12 +70,25 @@ export default async function AssetsPage({
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
-  // Distinct categories for filter hint
   const cats = await db
     .selectDistinct({ category: schema.assets.category })
     .from(schema.assets)
     .where(sql`${schema.assets.category} IS NOT NULL AND ${schema.assets.category} != ''`)
     .limit(50)
+
+  const emptyIdsOnPage = rows.filter((r) => r.isEmpty === 1).map((r) => r.id)
+
+  const buildQs = (extra: Record<string, string | undefined>) => {
+    const qs: Record<string, string> = {}
+    if (q) qs.q = q
+    if (category) qs.category = category
+    if (emptyFilter) qs.empty = "1"
+    for (const [k, v] of Object.entries(extra)) {
+      if (v === undefined) delete qs[k]
+      else qs[k] = v
+    }
+    return new URLSearchParams(qs).toString()
+  }
 
   return (
     <div className="p-6 space-y-5 max-w-7xl">
@@ -75,9 +99,10 @@ export default async function AssetsPage({
             Tổng cộng {total} tài sản
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {isAdmin && <ImportCsvButton />}
-          {isAdmin && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {isStaff && <ImportCsvButton />}
+          {isStaff && <BulkEmptySlotButton />}
+          {isStaff && (
             <Button asChild>
               <Link href="/assets/new">
                 <Plus className="h-4 w-4 mr-1" />
@@ -108,15 +133,28 @@ export default async function AssetsPage({
         <datalist id="cat-list">
           {cats.map((c) => c.category && <option key={c.category} value={c.category} />)}
         </datalist>
+        <label className="flex items-center gap-1 text-sm">
+          <input
+            type="checkbox"
+            name="empty"
+            value="1"
+            defaultChecked={emptyFilter}
+          />
+          Slot trống
+        </label>
         <Button type="submit" variant="secondary">
           Lọc
         </Button>
-        {(q || category) && (
+        {(q || category || emptyFilter) && (
           <Button asChild variant="ghost">
             <Link href="/assets">Xoá lọc</Link>
           </Button>
         )}
       </form>
+
+      <div className="flex items-center gap-2 flex-wrap">
+        <SelectAllEmptyButton emptyIds={emptyIdsOnPage} />
+      </div>
 
       <form id="bulk-form" action="/assets/print-qr" method="get">
         <BulkBar />
@@ -124,24 +162,27 @@ export default async function AssetsPage({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10"></TableHead>
+                <TableHead className="w-10">
+                  <SelectAllCheckbox ids={rows.map((r) => r.id)} />
+                </TableHead>
                 <TableHead>Mã</TableHead>
                 <TableHead>Tên</TableHead>
-                <TableHead>Nhóm</TableHead>
-                <TableHead>Vị trí gốc</TableHead>
-                <TableHead className="text-right">Giá gốc</TableHead>
+                <TableHead>Phòng ban</TableHead>
+                <TableHead>Vị trí</TableHead>
+                <TableHead>Tình trạng</TableHead>
+                <TableHead className="text-right">Giá cả</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
+                  <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
                     Chưa có tài sản nào
                   </TableCell>
                 </TableRow>
               ) : (
                 rows.map((a) => (
-                  <TableRow key={a.id}>
+                  <TableRow key={a.id} className={a.isEmpty === 1 ? "bg-muted/30" : ""}>
                     <TableCell>
                       <AssetRowCheckbox id={a.id} />
                     </TableCell>
@@ -149,21 +190,29 @@ export default async function AssetsPage({
                       <Link href={`/assets/${a.id}`} className="hover:underline">
                         {a.code}
                       </Link>
+                      {a.isEmpty === 1 && (
+                        <Badge variant="outline" className="ml-2 text-[10px]">
+                          Trống
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Link href={`/assets/${a.id}`} className="hover:underline font-medium">
-                        {a.name}
+                        {a.isEmpty === 1 ? (
+                          <span className="text-muted-foreground italic">(chưa điền)</span>
+                        ) : (
+                          a.name
+                        )}
                       </Link>
                     </TableCell>
-                    <TableCell>
-                      {a.category ? (
-                        <Badge variant="secondary">{a.category}</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
+                    <TableCell className="text-sm">
+                      {a.department || <span className="text-muted-foreground">—</span>}
                     </TableCell>
                     <TableCell className="text-sm">
-                      {a.defaultLocation || <span className="text-muted-foreground">—</span>}
+                      {a.location || a.defaultLocation || <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {a.usageStatus || <span className="text-muted-foreground">—</span>}
                     </TableCell>
                     <TableCell className="text-right text-sm">
                       {a.originalValue != null
@@ -186,26 +235,14 @@ export default async function AssetsPage({
           <div className="flex items-center gap-2">
             {page > 1 && (
               <Button asChild variant="outline" size="sm">
-                <Link
-                  href={`/assets?${new URLSearchParams({
-                    ...(q ? { q } : {}),
-                    ...(category ? { category } : {}),
-                    page: String(page - 1),
-                  }).toString()}`}
-                >
+                <Link href={`/assets?${buildQs({ page: String(page - 1) })}`}>
                   Trước
                 </Link>
               </Button>
             )}
             {page < totalPages && (
               <Button asChild variant="outline" size="sm">
-                <Link
-                  href={`/assets?${new URLSearchParams({
-                    ...(q ? { q } : {}),
-                    ...(category ? { category } : {}),
-                    page: String(page + 1),
-                  }).toString()}`}
-                >
+                <Link href={`/assets?${buildQs({ page: String(page + 1) })}`}>
                   Sau
                 </Link>
               </Button>
@@ -213,7 +250,6 @@ export default async function AssetsPage({
           </div>
         </div>
       )}
-      {/* marker for tree-shake guarantee */}
       <QrCode className="hidden" />
       <FileUp className="hidden" />
     </div>

@@ -1,14 +1,13 @@
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3"
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
 const endpoint = process.env.MINIO_ENDPOINT || "http://localhost:9000"
-const publicEndpoint = process.env.MINIO_PUBLIC_ENDPOINT || endpoint
 const region = process.env.MINIO_REGION || "us-east-1"
 const accessKeyId = process.env.MINIO_ROOT_USER || "minioadmin"
 const secretAccessKey = process.env.MINIO_ROOT_PASSWORD || "minioadmin123"
 export const BUCKET = process.env.MINIO_BUCKET || "inventory-images"
 
-// Server-side client (used for ops + presigning PUT for browser)
+// Single server-side S3 client. MinIO is NEVER exposed to the browser:
+// uploads are proxied through /api/upload/* and downloads through /api/img/*.
 export const s3 = new S3Client({
   endpoint,
   region,
@@ -16,28 +15,9 @@ export const s3 = new S3Client({
   forcePathStyle: true,
 })
 
-// Separate client whose endpoint matches what the browser can reach
-// (for presigned PUT URLs returned to the client)
-export const s3Public = new S3Client({
-  endpoint: publicEndpoint,
-  region,
-  credentials: { accessKeyId, secretAccessKey },
-  forcePathStyle: true,
-})
-
-export async function presignPut(key: string, contentType: string, expiresInSec = 600) {
-  const cmd = new PutObjectCommand({
-    Bucket: BUCKET,
-    Key: key,
-    ContentType: contentType,
-  })
-  return getSignedUrl(s3Public, cmd, { expiresIn: expiresInSec })
-}
-
 export async function getObjectStream(key: string) {
   const cmd = new GetObjectCommand({ Bucket: BUCKET, Key: key })
-  const res = await s3.send(cmd)
-  return res
+  return s3.send(cmd)
 }
 
 export async function putBuffer(key: string, body: Buffer, contentType: string) {

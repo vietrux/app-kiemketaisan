@@ -75,34 +75,35 @@ export default async function CampaignsPage() {
       ) : (
         <div className="grid gap-3">
           {withProgress.map((c) => (
-            <Card key={c.id}>
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between mb-2 gap-3 flex-wrap">
-                  <div>
-                    <Link
-                      href={`/campaigns/${c.id}`}
-                      className="font-semibold hover:underline"
-                    >
-                      {c.name}
-                    </Link>
-                    {c.description && (
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {c.description}
-                      </p>
-                    )}
+            <Link
+              key={c.id}
+              href={`/campaigns/${c.id}`}
+              className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Card className="transition-colors hover:bg-accent/40 hover:border-primary/40 cursor-pointer">
+                <CardContent className="pt-6">
+                  <div className="flex items-start justify-between mb-2 gap-3 flex-wrap">
+                    <div>
+                      <div className="font-semibold">{c.name}</div>
+                      {c.description && (
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {c.description}
+                        </p>
+                      )}
+                    </div>
+                    <Badge variant={STATUS_VARIANT[c.status]}>
+                      {STATUS_LABEL[c.status]}
+                    </Badge>
                   </div>
-                  <Badge variant={STATUS_VARIANT[c.status]}>
-                    {STATUS_LABEL[c.status]}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-3 mt-2">
-                  <Progress value={c.pct} className="flex-1" />
-                  <div className="text-xs text-muted-foreground whitespace-nowrap">
-                    {c.done}/{c.total} ({c.pct}%)
+                  <div className="flex items-center gap-3 mt-2">
+                    <Progress value={c.pct} className="flex-1" />
+                    <div className="text-xs text-muted-foreground whitespace-nowrap">
+                      {c.done}/{c.total} ({c.pct}%)
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </Link>
           ))}
         </div>
       )}

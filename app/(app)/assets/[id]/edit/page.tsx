@@ -28,12 +28,17 @@ export default async function EditAssetPage({
         initial={{
           id: a.id,
           code: a.code,
-          name: a.name,
+          name: a.isEmpty === 1 ? "" : a.name,
           category: a.category,
           defaultLocation: a.defaultLocation,
           purchaseDate: a.purchaseDate,
+          origin: a.origin,
           originalValue: a.originalValue,
           notes: a.notes,
+          userName: a.userName,
+          department: a.department,
+          location: a.location,
+          usageStatus: a.usageStatus,
         }}
       />
     </div>
